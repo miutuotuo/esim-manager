@@ -98,6 +98,7 @@ import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.MochiTextField
 import ui.feice.mochi.basic.MochiTabItem
 import ui.feice.mochi.icons.MochiLucideIcon
+import ui.feice.mochi.list.MochiListSection
 import ui.feice.mochi.navigation.MochiTabScaffold
 import ui.feice.mochi.theme.ColorSchemeMode
 import ui.feice.mochi.theme.MochiTheme
@@ -221,7 +222,7 @@ fun MainScreen() {
     var updateInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         checkUpdate { tag, url ->
-            if (tag != null && isNewer(tag, "2.5")) updateInfo = tag to url
+            if (tag != null && isNewer(tag, "2.6")) updateInfo = tag to url
         }
     }
     updateInfo?.let { (tag, url) ->
@@ -673,16 +674,16 @@ fun SettingsPage() {
                     checking = false
                     if (tag == null) {
                         Toast.makeText(context, "检查失败，网络不通？", Toast.LENGTH_SHORT).show()
-                    } else if (isNewer(tag, "2.5")) {
+                    } else if (isNewer(tag, "2.6")) {
                         Toast.makeText(context, "有新版本 $tag，正在打开下载页", Toast.LENGTH_SHORT).show()
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     } else {
-                        Toast.makeText(context, "已是最新版 v2.5", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "已是最新版 v2.6", Toast.LENGTH_SHORT).show()
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) { Text(if (checking) "检查中…" else "检查更新（当前 v2.5）") }
+        ) { Text(if (checking) "检查中…" else "检查更新（当前 v2.6）") }
     }
 }
 
@@ -722,17 +723,8 @@ fun checkUpdate(callback: (String?, String) -> Unit) {
 
 @Composable
 fun GuideCard(title: String, body: String) {
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Orange)
-            Spacer(Modifier.height(6.dp))
-            Text(body, fontSize = 14.sp, lineHeight = 21.sp)
-        }
+    MochiListSection(header = title) {
+        Text(body, fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.padding(16.dp))
     }
 }
 
@@ -876,7 +868,7 @@ object RemoteServer {
                 method == "GET" && path == "/status" -> {
                     val entries = store.load()
                     200 to JSONObject().put("ok", true)
-                        .put("version", "2.5")
+                        .put("version", "2.6")
                         .put("entries", entries.size)
                         .put("easyeuicc", listOf("im.angry.easyeuicc", "ee.nekoko.nlpa").any { pkg ->
                             try { context.packageManager.getPackageInfo(pkg, 0); true } catch (e: Exception) { false }
@@ -992,7 +984,7 @@ object RelayPoller {
         val store = LedgerStore(context)
         return try {
             when (action) {
-                "status" -> JSONObject().put("ok", true).put("version", "2.5")
+                "status" -> JSONObject().put("ok", true).put("version", "2.6")
                     .put("entries", store.load().size)
                 "ledger" -> {
                     val arr = JSONArray()
