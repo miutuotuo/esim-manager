@@ -175,7 +175,7 @@ fun MainScreen() {
     var updateInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         checkUpdate { tag, url ->
-            if (isNewer(tag, "1.2")) updateInfo = tag to url
+            if (tag != null && isNewer(tag, "1.2")) updateInfo = tag to url
         }
     }
     updateInfo?.let { (tag, url) ->
