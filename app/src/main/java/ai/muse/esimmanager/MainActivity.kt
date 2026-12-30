@@ -200,7 +200,7 @@ fun MainScreen() {
     var updateInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         checkUpdate { tag, url ->
-            if (tag != null && isNewer(tag, "1.5")) updateInfo = tag to url
+            if (tag != null && isNewer(tag, "1.6")) updateInfo = tag to url
         }
     }
     updateInfo?.let { (tag, url) ->
@@ -473,7 +473,7 @@ fun WritePage() {
             modifier = Modifier.fillMaxWidth().height(50.dp)
         ) { Text("从相册选二维码图片") }
         val easyInstalled = remember {
-            val byPackage = listOf("im.angry.openeuicc", "ee.nekoko.nlpa").any { pkg ->
+            val byPackage = listOf("im.angry.easyeuicc", "ee.nekoko.nlpa").any { pkg ->
                 try { context.packageManager.getPackageInfo(pkg, 0); true }
                 catch (e: Exception) { false }
             }
@@ -492,7 +492,7 @@ fun WritePage() {
             )
             TextButton(onClick = {
                 if (easyInstalled) {
-                    val launch = context.packageManager.getLaunchIntentForPackage("im.angry.openeuicc")
+                    val launch = context.packageManager.getLaunchIntentForPackage("im.angry.easyeuicc")
                     if (launch != null) context.startActivity(launch)
                     else Toast.makeText(context, "从桌面打开 EasyEUICC", Toast.LENGTH_SHORT).show()
                 } else {
@@ -634,16 +634,16 @@ fun GuidePage() {
                     checking = false
                     if (tag == null) {
                         Toast.makeText(context, "检查失败，网络不通？", Toast.LENGTH_SHORT).show()
-                    } else if (isNewer(tag, "1.5")) {
+                    } else if (isNewer(tag, "1.6")) {
                         Toast.makeText(context, "有新版本 $tag，正在打开下载页", Toast.LENGTH_SHORT).show()
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     } else {
-                        Toast.makeText(context, "已是最新版 v1.5", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "已是最新版 v1.6", Toast.LENGTH_SHORT).show()
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) { Text(if (checking) "检查中…" else "检查更新（当前 v1.5）") }
+        ) { Text(if (checking) "检查中…" else "检查更新（当前 v1.6）") }
     }
 }
 
