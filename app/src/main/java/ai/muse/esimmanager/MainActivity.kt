@@ -96,6 +96,7 @@ import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonDefaults
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiSwitch
+import ui.feice.mochi.basic.MochiSwitchDefaults
 import ui.feice.mochi.basic.MochiTextField
 import ui.feice.mochi.basic.MochiTabItem
 import ui.feice.mochi.icons.MochiLucideIcon
@@ -223,7 +224,7 @@ fun MainScreen() {
     var updateInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         checkUpdate { tag, url ->
-            if (tag != null && isNewer(tag, "2.9")) updateInfo = tag to url
+            if (tag != null && isNewer(tag, "3.0")) updateInfo = tag to url
         }
     }
     updateInfo?.let { (tag, url) ->
@@ -645,7 +646,7 @@ fun SettingsPage() {
         var remoteToken by remember { mutableStateOf(RemoteServer.token(context)) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("远程接口", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            MochiSwitch(checked = remoteOn, onCheckedChange = { on ->
+            MochiSwitch(colors = MochiSwitchDefaults.colors(checkedTrack = Color(0xFFD84315)), checked = remoteOn, onCheckedChange = { on ->
                 remoteOn = on
                 context.getSharedPreferences("remote", Context.MODE_PRIVATE).edit().putBoolean("enabled", on).apply()
                 if (on) { RemoteServer.start(context); RelayPoller.start(context) } else { RemoteServer.stop(); RelayPoller.stop() }
@@ -675,16 +676,16 @@ fun SettingsPage() {
                     checking = false
                     if (tag == null) {
                         Toast.makeText(context, "检查失败，网络不通？", Toast.LENGTH_SHORT).show()
-                    } else if (isNewer(tag, "2.9")) {
+                    } else if (isNewer(tag, "3.0")) {
                         Toast.makeText(context, "有新版本 $tag，正在打开下载页", Toast.LENGTH_SHORT).show()
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     } else {
-                        Toast.makeText(context, "已是最新版 v2.9", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "已是最新版 v3.0", Toast.LENGTH_SHORT).show()
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) { Text(if (checking) "检查中…" else "检查更新（当前 v2.9）") }
+        ) { Text(if (checking) "检查中…" else "检查更新（当前 v3.0）") }
     }
 }
 
@@ -869,7 +870,7 @@ object RemoteServer {
                 method == "GET" && path == "/status" -> {
                     val entries = store.load()
                     200 to JSONObject().put("ok", true)
-                        .put("version", "2.9")
+                        .put("version", "3.0")
                         .put("entries", entries.size)
                         .put("easyeuicc", listOf("im.angry.easyeuicc", "ee.nekoko.nlpa").any { pkg ->
                             try { context.packageManager.getPackageInfo(pkg, 0); true } catch (e: Exception) { false }
@@ -985,7 +986,7 @@ object RelayPoller {
         val store = LedgerStore(context)
         return try {
             when (action) {
-                "status" -> JSONObject().put("ok", true).put("version", "2.9")
+                "status" -> JSONObject().put("ok", true).put("version", "3.0")
                     .put("entries", store.load().size)
                 "ledger" -> {
                     val arr = JSONArray()
