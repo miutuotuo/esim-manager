@@ -91,6 +91,13 @@ import com.google.zxing.MultiFormatReader
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import java.util.concurrent.TimeUnit
+import kotlinx.collections.immutable.persistentListOf
+import ui.feice.mochi.basic.MochiTabItem
+import ui.feice.mochi.icons.MochiLucideIcon
+import ui.feice.mochi.navigation.MochiTabScaffold
+import ui.feice.mochi.theme.ColorSchemeMode
+import ui.feice.mochi.theme.MochiTheme
+import ui.feice.mochi.theme.ThemeController
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -191,9 +198,12 @@ fun App() {
     } else {
         lightColorScheme(primary = Orange, background = Cream, surface = Color.White, onBackground = Brown, onSurface = Brown)
     }
-    MaterialTheme(colorScheme = scheme) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            MainScreen()
+    val mochiController = remember { ThemeController(ColorSchemeMode.System, keyColor = Orange) }
+    MochiTheme(controller = mochiController) {
+        MaterialTheme(colorScheme = scheme) {
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                MainScreen()
+            }
         }
     }
 }
@@ -206,7 +216,7 @@ fun MainScreen() {
     var updateInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         checkUpdate { tag, url ->
-            if (tag != null && isNewer(tag, "2.0")) updateInfo = tag to url
+            if (tag != null && isNewer(tag, "2.1")) updateInfo = tag to url
         }
     }
     updateInfo?.let { (tag, url) ->
@@ -223,40 +233,17 @@ fun MainScreen() {
             dismissButton = { TextButton(onClick = { updateInfo = null }) { Text("以后再说") } }
         )
     }
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("eSIM管家", fontWeight = FontWeight.Bold) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-            )
-        },
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = tab == 0, onClick = { tab = 0 },
-                    icon = { Icon(Icons.Filled.SimCard, contentDescription = "台账") },
-                    label = { Text("台账") }
-                )
-                NavigationBarItem(
-                    selected = tab == 1, onClick = { tab = 1 },
-                    icon = { Icon(Icons.Filled.QrCodeScanner, contentDescription = "写卡") },
-                    label = { Text("写卡") }
-                )
-                NavigationBarItem(
-                    selected = tab == 2, onClick = { tab = 2 },
-                    icon = { Icon(Icons.Filled.Book, contentDescription = "指南") },
-                    label = { Text("指南") }
-                )
-                NavigationBarItem(
-                    selected = tab == 3, onClick = { tab = 3 },
-                    icon = { Icon(Icons.Filled.Settings, contentDescription = "设置") },
-                    label = { Text("设置") }
-                )
-            }
-        }
-    ) { padding ->
-        Box(modifier = Modifier.padding(padding).fillMaxSize()) {
-            when (tab) {
+    val tabs = remember {
+        persistentListOf(
+            MochiTabItem("台账") { tint -> MochiLucideIcon("wallet", tint = tint) },
+            MochiTabItem("写卡") { tint -> MochiLucideIcon("qr-code", tint = tint) },
+            MochiTabItem("指南") { tint -> MochiLucideIcon("smartphone", tint = tint) },
+            MochiTabItem("设置") { tint -> MochiLucideIcon("settings", tint = tint) },
+        )
+    }
+    MochiTabScaffold(items = tabs) { index ->
+        Box(modifier = Modifier.fillMaxSize().padding(top = 48.dp)) {
+            when (index) {
                 0 -> LedgerPage()
                 1 -> WritePage()
                 2 -> GuidePage()
@@ -687,16 +674,16 @@ fun SettingsPage() {
                     checking = false
                     if (tag == null) {
                         Toast.makeText(context, "检查失败，网络不通？", Toast.LENGTH_SHORT).show()
-                    } else if (isNewer(tag, "2.0")) {
+                    } else if (isNewer(tag, "2.1")) {
                         Toast.makeText(context, "有新版本 $tag，正在打开下载页", Toast.LENGTH_SHORT).show()
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     } else {
-                        Toast.makeText(context, "已是最新版 v2.0", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "已是最新版 v2.1", Toast.LENGTH_SHORT).show()
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) { Text(if (checking) "检查中…" else "检查更新（当前 v2.0）") }
+        ) { Text(if (checking) "检查中…" else "检查更新（当前 v2.1）") }
     }
 }
 
@@ -890,7 +877,7 @@ object RemoteServer {
                 method == "GET" && path == "/status" -> {
                     val entries = store.load()
                     200 to JSONObject().put("ok", true)
-                        .put("version", "2.0")
+                        .put("version", "2.1")
                         .put("entries", entries.size)
                         .put("easyeuicc", listOf("im.angry.easyeuicc", "ee.nekoko.nlpa").any { pkg ->
                             try { context.packageManager.getPackageInfo(pkg, 0); true } catch (e: Exception) { false }
@@ -1006,7 +993,7 @@ object RelayPoller {
         val store = LedgerStore(context)
         return try {
             when (action) {
-                "status" -> JSONObject().put("ok", true).put("version", "2.0")
+                "status" -> JSONObject().put("ok", true).put("version", "2.1")
                     .put("entries", store.load().size)
                 "ledger" -> {
                     val arr = JSONArray()
