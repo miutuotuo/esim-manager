@@ -92,6 +92,9 @@ import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import java.util.concurrent.TimeUnit
 import kotlinx.collections.immutable.persistentListOf
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.MochiTabItem
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.navigation.MochiTabScaffold
@@ -217,7 +220,7 @@ fun MainScreen() {
     var updateInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         checkUpdate { tag, url ->
-            if (tag != null && isNewer(tag, "2.2")) updateInfo = tag to url
+            if (tag != null && isNewer(tag, "2.3")) updateInfo = tag to url
         }
     }
     updateInfo?.let { (tag, url) ->
@@ -226,7 +229,7 @@ fun MainScreen() {
             title = { Text("有新版本 $tag") },
             text = { Text("点下载去 GitHub Release 拿新版 APK，覆盖安装即可。") },
             confirmButton = {
-                Button(onClick = {
+                MochiButton(style = MochiButtonStyle.ProminentGlass, onClick = {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     updateInfo = null
                 }) { Text("下载") }
@@ -379,11 +382,10 @@ fun EntryDialog(initial: SimEntry, onDismiss: () -> Unit, onSave: (SimEntry) -> 
             }
         },
         confirmButton = {
-            Button(
+            MochiButton(style = MochiButtonStyle.ProminentGlass, 
                 onClick = {
                     onSave(initial.copy(name = name, number = number, carrier = carrier, expiry = expiry, note = note))
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Orange)
+                }
             ) { Text("保存") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
@@ -416,7 +418,7 @@ fun WritePage() {
             minLines = 2
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = {
+            MochiButton(style = MochiButtonStyle.Glass, onClick = {
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val text = cm.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
                 if (text.isNullOrBlank()) {
@@ -437,7 +439,7 @@ fun WritePage() {
                     code = raw
                 }
             }
-            OutlinedButton(onClick = {
+            MochiButton(style = MochiButtonStyle.Glass, onClick = {
                 val options = ScanOptions()
                     .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                     .setPrompt("对准 eSIM 二维码")
@@ -468,7 +470,7 @@ fun WritePage() {
                 }
             }
         }
-        OutlinedButton(
+        MochiButton(style = MochiButtonStyle.Glass, 
             onClick = { imageLauncher.launch("image/*") },
             modifier = Modifier.fillMaxWidth().height(50.dp)
         ) { Text("从相册选二维码图片") }
@@ -519,7 +521,7 @@ fun WritePage() {
                 }
             }
         }
-        Button(
+        MochiButton(style = MochiButtonStyle.ProminentGlass, 
             onClick = {
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(trimmed))
                 val handlers = context.packageManager.queryIntentActivities(intent, 0)
@@ -531,9 +533,7 @@ fun WritePage() {
                 }
             },
             enabled = valid,
-            colors = ButtonDefaults.buttonColors(containerColor = Orange),
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(16.dp)
+                        modifier = Modifier.fillMaxWidth().height(52.dp)
         ) {
             Text("交给 EasyEUICC 写卡", fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
@@ -588,18 +588,17 @@ fun SettingsPage() {
         Text("设置", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         val context = LocalContext.current
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(
+            MochiButton(style = MochiButtonStyle.ProminentGlass, 
                 onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.clubsim.com.hk"))) },
-                colors = ButtonDefaults.buttonColors(containerColor = Orange),
-                modifier = Modifier.weight(1f).height(50.dp)
+                                modifier = Modifier.weight(1f).height(50.dp)
             ) { Text("ClubSIM 官网") }
-            OutlinedButton(
+            MochiButton(style = MochiButtonStyle.Glass, 
                 onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://easyeuicc.org"))) },
                 modifier = Modifier.weight(1f).height(50.dp)
             ) { Text("EasyEUICC 下载") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(
+            MochiButton(style = MochiButtonStyle.Glass, 
                 onClick = {
                     val entries = LedgerStore(context).load()
                     val arr = JSONArray()
@@ -613,7 +612,7 @@ fun SettingsPage() {
                 },
                 modifier = Modifier.weight(1f).height(50.dp)
             ) { Text("导出台账备份") }
-            OutlinedButton(
+            MochiButton(style = MochiButtonStyle.Glass, 
                 onClick = {
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     val text = cm.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
@@ -645,7 +644,7 @@ fun SettingsPage() {
         var remoteToken by remember { mutableStateOf(RemoteServer.token(context)) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("远程接口", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Switch(checked = remoteOn, onCheckedChange = { on ->
+            MochiSwitch(checked = remoteOn, onCheckedChange = { on ->
                 remoteOn = on
                 context.getSharedPreferences("remote", Context.MODE_PRIVATE).edit().putBoolean("enabled", on).apply()
                 if (on) { RemoteServer.start(context); RelayPoller.start(context) } else { RemoteServer.stop(); RelayPoller.stop() }
@@ -668,23 +667,23 @@ fun SettingsPage() {
             }
         }
         var checking by remember { mutableStateOf(false) }
-        OutlinedButton(
+        MochiButton(style = MochiButtonStyle.Glass, 
             onClick = {
                 checking = true
                 checkUpdate { tag, url ->
                     checking = false
                     if (tag == null) {
                         Toast.makeText(context, "检查失败，网络不通？", Toast.LENGTH_SHORT).show()
-                    } else if (isNewer(tag, "2.2")) {
+                    } else if (isNewer(tag, "2.3")) {
                         Toast.makeText(context, "有新版本 $tag，正在打开下载页", Toast.LENGTH_SHORT).show()
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     } else {
-                        Toast.makeText(context, "已是最新版 v2.2", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "已是最新版 v2.3", Toast.LENGTH_SHORT).show()
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) { Text(if (checking) "检查中…" else "检查更新（当前 v2.2）") }
+        ) { Text(if (checking) "检查中…" else "检查更新（当前 v2.3）") }
     }
 }
 
@@ -878,7 +877,7 @@ object RemoteServer {
                 method == "GET" && path == "/status" -> {
                     val entries = store.load()
                     200 to JSONObject().put("ok", true)
-                        .put("version", "2.2")
+                        .put("version", "2.3")
                         .put("entries", entries.size)
                         .put("easyeuicc", listOf("im.angry.easyeuicc", "ee.nekoko.nlpa").any { pkg ->
                             try { context.packageManager.getPackageInfo(pkg, 0); true } catch (e: Exception) { false }
@@ -994,7 +993,7 @@ object RelayPoller {
         val store = LedgerStore(context)
         return try {
             when (action) {
-                "status" -> JSONObject().put("ok", true).put("version", "2.2")
+                "status" -> JSONObject().put("ok", true).put("version", "2.3")
                     .put("entries", store.load().size)
                 "ledger" -> {
                     val arr = JSONArray()
