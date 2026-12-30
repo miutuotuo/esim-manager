@@ -222,7 +222,7 @@ fun MainScreen() {
     var updateInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         checkUpdate { tag, url ->
-            if (tag != null && isNewer(tag, "2.6")) updateInfo = tag to url
+            if (tag != null && isNewer(tag, "2.7")) updateInfo = tag to url
         }
     }
     updateInfo?.let { (tag, url) ->
@@ -231,7 +231,7 @@ fun MainScreen() {
             title = { Text("有新版本 $tag") },
             text = { Text("点下载去 GitHub Release 拿新版 APK，覆盖安装即可。") },
             confirmButton = {
-                MochiButton(style = MochiButtonStyle.ProminentGlass, onClick = {
+                MochiButton(style = MochiButtonStyle.Filled, onClick = {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     updateInfo = null
                 }) { Text("下载") }
@@ -384,7 +384,7 @@ fun EntryDialog(initial: SimEntry, onDismiss: () -> Unit, onSave: (SimEntry) -> 
             }
         },
         confirmButton = {
-            MochiButton(style = MochiButtonStyle.ProminentGlass, 
+            MochiButton(style = MochiButtonStyle.Filled, 
                 onClick = {
                     onSave(initial.copy(name = name, number = number, carrier = carrier, expiry = expiry, note = note))
                 }
@@ -521,7 +521,7 @@ fun WritePage() {
                 }
             }
         }
-        MochiButton(style = MochiButtonStyle.ProminentGlass, 
+        MochiButton(style = MochiButtonStyle.Filled, 
             onClick = {
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(trimmed))
                 val handlers = context.packageManager.queryIntentActivities(intent, 0)
@@ -588,7 +588,7 @@ fun SettingsPage() {
         Text("设置", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         val context = LocalContext.current
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MochiButton(style = MochiButtonStyle.ProminentGlass, 
+            MochiButton(style = MochiButtonStyle.Filled, 
                 onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.clubsim.com.hk"))) },
                                 modifier = Modifier.weight(1f).height(50.dp)
             ) { Text("ClubSIM 官网") }
@@ -674,16 +674,16 @@ fun SettingsPage() {
                     checking = false
                     if (tag == null) {
                         Toast.makeText(context, "检查失败，网络不通？", Toast.LENGTH_SHORT).show()
-                    } else if (isNewer(tag, "2.6")) {
+                    } else if (isNewer(tag, "2.7")) {
                         Toast.makeText(context, "有新版本 $tag，正在打开下载页", Toast.LENGTH_SHORT).show()
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     } else {
-                        Toast.makeText(context, "已是最新版 v2.6", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "已是最新版 v2.7", Toast.LENGTH_SHORT).show()
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) { Text(if (checking) "检查中…" else "检查更新（当前 v2.6）") }
+        ) { Text(if (checking) "检查中…" else "检查更新（当前 v2.7）") }
     }
 }
 
@@ -868,7 +868,7 @@ object RemoteServer {
                 method == "GET" && path == "/status" -> {
                     val entries = store.load()
                     200 to JSONObject().put("ok", true)
-                        .put("version", "2.6")
+                        .put("version", "2.7")
                         .put("entries", entries.size)
                         .put("easyeuicc", listOf("im.angry.easyeuicc", "ee.nekoko.nlpa").any { pkg ->
                             try { context.packageManager.getPackageInfo(pkg, 0); true } catch (e: Exception) { false }
@@ -984,7 +984,7 @@ object RelayPoller {
         val store = LedgerStore(context)
         return try {
             when (action) {
-                "status" -> JSONObject().put("ok", true).put("version", "2.6")
+                "status" -> JSONObject().put("ok", true).put("version", "2.7")
                     .put("entries", store.load().size)
                 "ledger" -> {
                     val arr = JSONArray()
