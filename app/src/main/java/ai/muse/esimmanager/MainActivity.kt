@@ -175,7 +175,7 @@ fun MainScreen() {
     var updateInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         checkUpdate { tag, url ->
-            if (tag != null && isNewer(tag, "1.2")) updateInfo = tag to url
+            if (tag != null && isNewer(tag, "1.3")) updateInfo = tag to url
         }
     }
     updateInfo?.let { (tag, url) ->
@@ -409,7 +409,7 @@ fun WritePage() {
                     .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                     .setPrompt("对准 eSIM 二维码")
                     .setBeepEnabled(false)
-                    .setOrientationLocked(false)
+                    .setOrientationLocked(true)
                 scanLauncher.launch(options)
             }) {
                 Icon(Icons.Filled.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -503,16 +503,16 @@ fun GuidePage() {
                     checking = false
                     if (tag == null) {
                         Toast.makeText(context, "检查失败，网络不通？", Toast.LENGTH_SHORT).show()
-                    } else if (isNewer(tag, "1.2")) {
+                    } else if (isNewer(tag, "1.3")) {
                         Toast.makeText(context, "有新版本 $tag，正在打开下载页", Toast.LENGTH_SHORT).show()
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     } else {
-                        Toast.makeText(context, "已是最新版 v1.2", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "已是最新版 v1.3", Toast.LENGTH_SHORT).show()
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) { Text(if (checking) "检查中…" else "检查更新（当前 v1.2）") }
+        ) { Text(if (checking) "检查中…" else "检查更新（当前 v1.3）") }
     }
 }
 
