@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -205,7 +206,7 @@ fun MainScreen() {
     var updateInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         checkUpdate { tag, url ->
-            if (tag != null && isNewer(tag, "1.8")) updateInfo = tag to url
+            if (tag != null && isNewer(tag, "2.0")) updateInfo = tag to url
         }
     }
     updateInfo?.let { (tag, url) ->
@@ -225,7 +226,7 @@ fun MainScreen() {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("eSIM管家 🦙", fontWeight = FontWeight.Bold) },
+                title = { Text("eSIM管家", fontWeight = FontWeight.Bold) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
         },
@@ -246,6 +247,11 @@ fun MainScreen() {
                     icon = { Icon(Icons.Filled.Book, contentDescription = "指南") },
                     label = { Text("指南") }
                 )
+                NavigationBarItem(
+                    selected = tab == 3, onClick = { tab = 3 },
+                    icon = { Icon(Icons.Filled.Settings, contentDescription = "设置") },
+                    label = { Text("设置") }
+                )
             }
         }
     ) { padding ->
@@ -253,7 +259,8 @@ fun MainScreen() {
             when (tab) {
                 0 -> LedgerPage()
                 1 -> WritePage()
-                else -> GuidePage()
+                2 -> GuidePage()
+                else -> SettingsPage()
             }
         }
     }
@@ -581,7 +588,16 @@ fun GuidePage() {
             "为什么写卡要跳 EasyEUICC",
             "小白卡的 ARA-M 白名单里写的是官方 EasyEUICC 的签名哈希。别的 App 签名对不上，卡插在手机里就拒绝访问。所以本 App 管台账、扫码和提醒，写卡借官方的手。USB 读卡器模式不受此限制。"
         )
-        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+fun SettingsPage() {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("设置", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         val context = LocalContext.current
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(
@@ -633,7 +649,7 @@ fun GuidePage() {
         }
         GuideCard(
             "远程接口（缪驼驼直连）",
-            "打开后缪驼驼能经 Tailscale 直连操作：查台账、加号码、推激活码写卡、发通知。令牌别发给别人。"
+            "打开后缪驼驼能经中继远程操作：查台账、加号码、推激活码写卡、发通知。令牌别发给别人。"
         )
         var remoteOn by remember {
             mutableStateOf(context.getSharedPreferences("remote", Context.MODE_PRIVATE).getBoolean("enabled", false))
@@ -671,16 +687,16 @@ fun GuidePage() {
                     checking = false
                     if (tag == null) {
                         Toast.makeText(context, "检查失败，网络不通？", Toast.LENGTH_SHORT).show()
-                    } else if (isNewer(tag, "1.8")) {
+                    } else if (isNewer(tag, "2.0")) {
                         Toast.makeText(context, "有新版本 $tag，正在打开下载页", Toast.LENGTH_SHORT).show()
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     } else {
-                        Toast.makeText(context, "已是最新版 v1.8", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "已是最新版 v2.0", Toast.LENGTH_SHORT).show()
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) { Text(if (checking) "检查中…" else "检查更新（当前 v1.8）") }
+        ) { Text(if (checking) "检查中…" else "检查更新（当前 v2.0）") }
     }
 }
 
@@ -874,7 +890,7 @@ object RemoteServer {
                 method == "GET" && path == "/status" -> {
                     val entries = store.load()
                     200 to JSONObject().put("ok", true)
-                        .put("version", "1.8")
+                        .put("version", "2.0")
                         .put("entries", entries.size)
                         .put("easyeuicc", listOf("im.angry.easyeuicc", "ee.nekoko.nlpa").any { pkg ->
                             try { context.packageManager.getPackageInfo(pkg, 0); true } catch (e: Exception) { false }
@@ -990,7 +1006,7 @@ object RelayPoller {
         val store = LedgerStore(context)
         return try {
             when (action) {
-                "status" -> JSONObject().put("ok", true).put("version", "1.8")
+                "status" -> JSONObject().put("ok", true).put("version", "2.0")
                     .put("entries", store.load().size)
                 "ledger" -> {
                     val arr = JSONArray()
