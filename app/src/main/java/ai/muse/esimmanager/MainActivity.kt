@@ -93,6 +93,7 @@ import com.google.zxing.common.HybridBinarizer
 import java.util.concurrent.TimeUnit
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonDefaults
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.MochiTextField
@@ -222,7 +223,7 @@ fun MainScreen() {
     var updateInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         checkUpdate { tag, url ->
-            if (tag != null && isNewer(tag, "2.7")) updateInfo = tag to url
+            if (tag != null && isNewer(tag, "2.8")) updateInfo = tag to url
         }
     }
     updateInfo?.let { (tag, url) ->
@@ -231,7 +232,7 @@ fun MainScreen() {
             title = { Text("有新版本 $tag") },
             text = { Text("点下载去 GitHub Release 拿新版 APK，覆盖安装即可。") },
             confirmButton = {
-                MochiButton(style = MochiButtonStyle.Filled, onClick = {
+                MochiButton(style = MochiButtonStyle.Filled, colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled).copy(container = Color(0xFFD84315), content = Color.White), onClick = {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     updateInfo = null
                 }) { Text("下载") }
@@ -384,7 +385,7 @@ fun EntryDialog(initial: SimEntry, onDismiss: () -> Unit, onSave: (SimEntry) -> 
             }
         },
         confirmButton = {
-            MochiButton(style = MochiButtonStyle.Filled, 
+            MochiButton(style = MochiButtonStyle.Filled, colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled).copy(container = Color(0xFFD84315), content = Color.White), 
                 onClick = {
                     onSave(initial.copy(name = name, number = number, carrier = carrier, expiry = expiry, note = note))
                 }
@@ -521,7 +522,7 @@ fun WritePage() {
                 }
             }
         }
-        MochiButton(style = MochiButtonStyle.Filled, 
+        MochiButton(style = MochiButtonStyle.Filled, colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled).copy(container = Color(0xFFD84315), content = Color.White), 
             onClick = {
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(trimmed))
                 val handlers = context.packageManager.queryIntentActivities(intent, 0)
@@ -588,7 +589,7 @@ fun SettingsPage() {
         Text("设置", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         val context = LocalContext.current
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MochiButton(style = MochiButtonStyle.Filled, 
+            MochiButton(style = MochiButtonStyle.Filled, colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled).copy(container = Color(0xFFD84315), content = Color.White), 
                 onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.clubsim.com.hk"))) },
                                 modifier = Modifier.weight(1f).height(50.dp)
             ) { Text("ClubSIM 官网") }
@@ -674,16 +675,16 @@ fun SettingsPage() {
                     checking = false
                     if (tag == null) {
                         Toast.makeText(context, "检查失败，网络不通？", Toast.LENGTH_SHORT).show()
-                    } else if (isNewer(tag, "2.7")) {
+                    } else if (isNewer(tag, "2.8")) {
                         Toast.makeText(context, "有新版本 $tag，正在打开下载页", Toast.LENGTH_SHORT).show()
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     } else {
-                        Toast.makeText(context, "已是最新版 v2.7", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "已是最新版 v2.8", Toast.LENGTH_SHORT).show()
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) { Text(if (checking) "检查中…" else "检查更新（当前 v2.7）") }
+        ) { Text(if (checking) "检查中…" else "检查更新（当前 v2.8）") }
     }
 }
 
@@ -868,7 +869,7 @@ object RemoteServer {
                 method == "GET" && path == "/status" -> {
                     val entries = store.load()
                     200 to JSONObject().put("ok", true)
-                        .put("version", "2.7")
+                        .put("version", "2.8")
                         .put("entries", entries.size)
                         .put("easyeuicc", listOf("im.angry.easyeuicc", "ee.nekoko.nlpa").any { pkg ->
                             try { context.packageManager.getPackageInfo(pkg, 0); true } catch (e: Exception) { false }
@@ -984,7 +985,7 @@ object RelayPoller {
         val store = LedgerStore(context)
         return try {
             when (action) {
-                "status" -> JSONObject().put("ok", true).put("version", "2.7")
+                "status" -> JSONObject().put("ok", true).put("version", "2.8")
                     .put("entries", store.load().size)
                 "ledger" -> {
                     val arr = JSONArray()
