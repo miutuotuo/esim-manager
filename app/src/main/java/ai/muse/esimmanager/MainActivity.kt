@@ -176,6 +176,7 @@ class MainActivity : ComponentActivity() {
         }
         if (getSharedPreferences("remote", MODE_PRIVATE).getBoolean("enabled", false)) {
             RemoteServer.start(this)
+            RelayPoller.start(this)
         }
         setContent { App() }
     }
@@ -204,7 +205,7 @@ fun MainScreen() {
     var updateInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         checkUpdate { tag, url ->
-            if (tag != null && isNewer(tag, "1.7")) updateInfo = tag to url
+            if (tag != null && isNewer(tag, "1.8")) updateInfo = tag to url
         }
     }
     updateInfo?.let { (tag, url) ->
@@ -643,7 +644,7 @@ fun GuidePage() {
             Switch(checked = remoteOn, onCheckedChange = { on ->
                 remoteOn = on
                 context.getSharedPreferences("remote", Context.MODE_PRIVATE).edit().putBoolean("enabled", on).apply()
-                if (on) RemoteServer.start(context) else RemoteServer.stop()
+                if (on) { RemoteServer.start(context); RelayPoller.start(context) } else { RemoteServer.stop(); RelayPoller.stop() }
             })
         }
         if (remoteOn) {
@@ -670,16 +671,16 @@ fun GuidePage() {
                     checking = false
                     if (tag == null) {
                         Toast.makeText(context, "检查失败，网络不通？", Toast.LENGTH_SHORT).show()
-                    } else if (isNewer(tag, "1.7")) {
+                    } else if (isNewer(tag, "1.8")) {
                         Toast.makeText(context, "有新版本 $tag，正在打开下载页", Toast.LENGTH_SHORT).show()
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     } else {
-                        Toast.makeText(context, "已是最新版 v1.7", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "已是最新版 v1.8", Toast.LENGTH_SHORT).show()
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) { Text(if (checking) "检查中…" else "检查更新（当前 v1.7）") }
+        ) { Text(if (checking) "检查中…" else "检查更新（当前 v1.8）") }
     }
 }
 
@@ -873,7 +874,7 @@ object RemoteServer {
                 method == "GET" && path == "/status" -> {
                     val entries = store.load()
                     200 to JSONObject().put("ok", true)
-                        .put("version", "1.7")
+                        .put("version", "1.8")
                         .put("entries", entries.size)
                         .put("easyeuicc", listOf("im.angry.easyeuicc", "ee.nekoko.nlpa").any { pkg ->
                             try { context.packageManager.getPackageInfo(pkg, 0); true } catch (e: Exception) { false }
@@ -937,5 +938,109 @@ object RemoteServer {
             .setContentTitle(title).setContentText(text).setAutoCancel(true).build()
         try { nm.notify((System.currentTimeMillis() % 100000).toInt(), notification) }
         catch (e: SecurityException) { }
+    }
+}
+
+// ---------- 中继轮询：App 主动连服务器取指令 ----------
+object RelayPoller {
+    @Volatile var polling = false
+    private const val BASE = "https://esim.yrf.cc.cd"
+
+    fun start(context: Context) {
+        if (polling) return
+        polling = true
+        val appContext = context.applicationContext
+        Thread {
+            while (polling) {
+                try {
+                    val token = RemoteServer.token(appContext)
+                    val conn = URL("$BASE/poll").openConnection() as HttpURLConnection
+                    conn.setRequestProperty("Authorization", "Bearer $token")
+                    conn.connectTimeout = 8000; conn.readTimeout = 8000
+                    val body = conn.inputStream.bufferedReader().readText()
+                    val commands = JSONObject(body).optJSONArray("commands")
+                    if (commands != null) {
+                        for (i in 0 until commands.length()) {
+                            val cmd = commands.getJSONObject(i)
+                            val result = execute(appContext, cmd.optString("action"), cmd.optJSONObject("payload") ?: JSONObject())
+                            postResult(token, cmd.optString("id"), result)
+                        }
+                    }
+                } catch (e: Exception) { }
+                Thread.sleep(5000)
+            }
+        }.start()
+    }
+
+    fun stop() { polling = false }
+
+    private fun postResult(token: String, id: String, result: JSONObject) {
+        try {
+            val conn = URL("$BASE/result").openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.doOutput = true
+            conn.outputStream.write(JSONObject().put("id", id).put("result", result).toString().toByteArray())
+            conn.inputStream.readBytes()
+        } catch (e: Exception) { }
+    }
+
+    private fun execute(context: Context, action: String, payload: JSONObject): JSONObject {
+        val store = LedgerStore(context)
+        return try {
+            when (action) {
+                "status" -> JSONObject().put("ok", true).put("version", "1.8")
+                    .put("entries", store.load().size)
+                "ledger" -> {
+                    val arr = JSONArray()
+                    store.load().forEach { e ->
+                        arr.put(JSONObject().put("name", e.name).put("number", e.number)
+                            .put("carrier", e.carrier).put("expiry", e.expiry)
+                            .put("daysLeft", daysLeft(e.expiry) ?: JSONObject.NULL))
+                    }
+                    JSONObject().put("ok", true).put("entries", arr)
+                }
+                "add" -> {
+                    val entries = store.load()
+                    val entry = SimEntry(
+                        name = payload.optString("name"), number = payload.optString("number"),
+                        carrier = payload.optString("carrier"), expiry = payload.optString("expiry"),
+                        note = payload.optString("note")
+                    )
+                    entries.add(entry); store.save(entries)
+                    JSONObject().put("ok", true).put("id", entry.id)
+                }
+                "write" -> {
+                    val lpa = payload.optString("lpa").trim()
+                    if (!lpa.startsWith("LPA:1$")) JSONObject().put("ok", false).put("error", "bad lpa")
+                    else {
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(lpa))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                        JSONObject().put("ok", true)
+                    }
+                }
+                "notify" -> {
+                    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                    nm.createNotificationChannel(
+                        NotificationChannel("remote", "远程操作", NotificationManager.IMPORTANCE_HIGH)
+                    )
+                    val n = NotificationCompat.Builder(context, "remote")
+                        .setSmallIcon(android.R.drawable.ic_dialog_info)
+                        .setContentTitle(payload.optString("title", "缪驼驼"))
+                        .setContentText(payload.optString("text")).setAutoCancel(true).build()
+                    try { nm.notify((System.currentTimeMillis() % 100000).toInt(), n) }
+                    catch (e: SecurityException) { }
+                    JSONObject().put("ok", true)
+                }
+                else -> JSONObject().put("ok", false).put("error", "unknown action")
+            }
+        } catch (e: Exception) {
+            JSONObject().put("ok", false).put("error", e.message ?: "error")
+        }
     }
 }
