@@ -203,7 +203,7 @@ fun App() {
     } else {
         lightColorScheme(primary = Orange, background = Cream, surface = Color.White, onBackground = Brown, onSurface = Brown)
     }
-    val mochiController = remember { ThemeController(ColorSchemeMode.System, keyColor = Orange) }
+    val mochiController = remember { ThemeController(ColorSchemeMode.System, keyColor = Color(0xFFD84315)).apply { contrastLevel = 0.7 } }
     MochiTheme(controller = mochiController, materials = mochiGlassMaterials()) {
         MaterialTheme(colorScheme = scheme) {
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -221,7 +221,7 @@ fun MainScreen() {
     var updateInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         checkUpdate { tag, url ->
-            if (tag != null && isNewer(tag, "2.4")) updateInfo = tag to url
+            if (tag != null && isNewer(tag, "2.5")) updateInfo = tag to url
         }
     }
     updateInfo?.let { (tag, url) ->
@@ -673,16 +673,16 @@ fun SettingsPage() {
                     checking = false
                     if (tag == null) {
                         Toast.makeText(context, "检查失败，网络不通？", Toast.LENGTH_SHORT).show()
-                    } else if (isNewer(tag, "2.4")) {
+                    } else if (isNewer(tag, "2.5")) {
                         Toast.makeText(context, "有新版本 $tag，正在打开下载页", Toast.LENGTH_SHORT).show()
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     } else {
-                        Toast.makeText(context, "已是最新版 v2.4", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "已是最新版 v2.5", Toast.LENGTH_SHORT).show()
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) { Text(if (checking) "检查中…" else "检查更新（当前 v2.4）") }
+        ) { Text(if (checking) "检查中…" else "检查更新（当前 v2.5）") }
     }
 }
 
@@ -876,7 +876,7 @@ object RemoteServer {
                 method == "GET" && path == "/status" -> {
                     val entries = store.load()
                     200 to JSONObject().put("ok", true)
-                        .put("version", "2.4")
+                        .put("version", "2.5")
                         .put("entries", entries.size)
                         .put("easyeuicc", listOf("im.angry.easyeuicc", "ee.nekoko.nlpa").any { pkg ->
                             try { context.packageManager.getPackageInfo(pkg, 0); true } catch (e: Exception) { false }
@@ -992,7 +992,7 @@ object RelayPoller {
         val store = LedgerStore(context)
         return try {
             when (action) {
-                "status" -> JSONObject().put("ok", true).put("version", "2.4")
+                "status" -> JSONObject().put("ok", true).put("version", "2.5")
                     .put("entries", store.load().size)
                 "ledger" -> {
                     val arr = JSONArray()
