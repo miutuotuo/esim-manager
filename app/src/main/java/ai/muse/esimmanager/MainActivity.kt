@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,6 +75,20 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import java.net.HttpURLConnection
 import java.net.URL
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.graphics.BitmapFactory
+import androidx.core.app.NotificationCompat
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.HybridBinarizer
+import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -148,6 +163,16 @@ class LedgerStore(context: Context) {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val request = PeriodicWorkRequestBuilder<ExpiryWorker>(1, TimeUnit.DAYS).build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            "expiry-check", ExistingPeriodicWorkPolicy.KEEP, request
+        )
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
         setContent { App() }
     }
 }
@@ -175,7 +200,7 @@ fun MainScreen() {
     var updateInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         checkUpdate { tag, url ->
-            if (tag != null && isNewer(tag, "1.3")) updateInfo = tag to url
+            if (tag != null && isNewer(tag, "1.4")) updateInfo = tag to url
         }
     }
     updateInfo?.let { (tag, url) ->
@@ -269,7 +294,15 @@ fun LedgerPage() {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(entry.name.ifBlank { "未命名" }, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                Text(entry.number, fontSize = 16.sp, color = Orange, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    entry.number + "  ⧉",
+                                    fontSize = 16.sp, color = Orange, fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.clickable {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        cm.setPrimaryClip(android.content.ClipData.newPlainText("number", entry.number))
+                                        Toast.makeText(context, "号码已复制", Toast.LENGTH_SHORT).show()
+                                    }
+                                )
                                 if (entry.carrier.isNotBlank()) Text(entry.carrier, fontSize = 13.sp)
                             }
                             IconButton(onClick = { editing = entry; showDialog = true }) {
@@ -417,6 +450,51 @@ fun WritePage() {
                 Text("扫码")
             }
         }
+        val imageLauncher = rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.GetContent()
+        ) { uri ->
+            if (uri != null) {
+                try {
+                    val input = context.contentResolver.openInputStream(uri)
+                    val bitmap = BitmapFactory.decodeStream(input)
+                    input?.close()
+                    val pixels = IntArray(bitmap.width * bitmap.height)
+                    bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                    val source = RGBLuminanceSource(bitmap.width, bitmap.height, pixels)
+                    val result = MultiFormatReader().decode(BinaryBitmap(HybridBinarizer(source)))
+                    code = result.text
+                } catch (e: Exception) {
+                    Toast.makeText(context, "这张图里没识别到二维码", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        OutlinedButton(
+            onClick = { imageLauncher.launch("image/*") },
+            modifier = Modifier.fillMaxWidth().height(50.dp)
+        ) { Text("从相册选二维码图片") }
+        val easyInstalled = remember {
+            context.packageManager.queryIntentActivities(
+                Intent(Intent.ACTION_VIEW, Uri.parse("lpa:1\$example.com\$id")), 0
+            ).isNotEmpty()
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (easyInstalled) "EasyEUICC：已安装 ✓" else "EasyEUICC：未安装",
+                fontSize = 14.sp,
+                color = if (easyInstalled) Color(0xFF10B981) else Color.Red,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = {
+                if (easyInstalled) {
+                    val launch = context.packageManager.getLaunchIntentForPackage("im.angry.openeuicc")
+                    if (launch != null) context.startActivity(launch)
+                    else Toast.makeText(context, "从桌面打开 EasyEUICC", Toast.LENGTH_SHORT).show()
+                } else {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://easyeuicc.org")))
+                }
+            }) { Text(if (easyInstalled) "打开" else "去下载") }
+        }
         if (trimmed.isNotEmpty()) {
             Card(
                 shape = RoundedCornerShape(16.dp),
@@ -495,6 +573,54 @@ fun GuidePage() {
         )
         Spacer(Modifier.height(12.dp))
         val context = LocalContext.current
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(
+                onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.clubsim.com.hk"))) },
+                colors = ButtonDefaults.buttonColors(containerColor = Orange),
+                modifier = Modifier.weight(1f).height(50.dp)
+            ) { Text("ClubSIM 官网") }
+            OutlinedButton(
+                onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://easyeuicc.org"))) },
+                modifier = Modifier.weight(1f).height(50.dp)
+            ) { Text("EasyEUICC 下载") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(
+                onClick = {
+                    val entries = LedgerStore(context).load()
+                    val arr = JSONArray()
+                    entries.forEach { e ->
+                        arr.put(JSONObject().put("id", e.id).put("name", e.name).put("number", e.number)
+                            .put("carrier", e.carrier).put("expiry", e.expiry).put("note", e.note))
+                    }
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("backup", arr.toString()))
+                    Toast.makeText(context, "台账备份已复制，粘贴保存好", Toast.LENGTH_LONG).show()
+                },
+                modifier = Modifier.weight(1f).height(50.dp)
+            ) { Text("导出台账备份") }
+            OutlinedButton(
+                onClick = {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    val text = cm.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
+                    try {
+                        val arr = JSONArray(text)
+                        val list = mutableListOf<SimEntry>()
+                        for (i in 0 until arr.length()) {
+                            val o = arr.getJSONObject(i)
+                            list.add(SimEntry(o.optString("id", java.util.UUID.randomUUID().toString()),
+                                o.optString("name"), o.optString("number"), o.optString("carrier"),
+                                o.optString("expiry"), o.optString("note")))
+                        }
+                        LedgerStore(context).save(list)
+                        Toast.makeText(context, "导入成功，重启 App 生效", Toast.LENGTH_LONG).show()
+                    } catch (e: Exception) {
+                        Toast.makeText(context, "剪贴板里不是台账备份", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                modifier = Modifier.weight(1f).height(50.dp)
+            ) { Text("从剪贴板导入") }
+        }
         var checking by remember { mutableStateOf(false) }
         OutlinedButton(
             onClick = {
@@ -503,16 +629,16 @@ fun GuidePage() {
                     checking = false
                     if (tag == null) {
                         Toast.makeText(context, "检查失败，网络不通？", Toast.LENGTH_SHORT).show()
-                    } else if (isNewer(tag, "1.3")) {
+                    } else if (isNewer(tag, "1.4")) {
                         Toast.makeText(context, "有新版本 $tag，正在打开下载页", Toast.LENGTH_SHORT).show()
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     } else {
-                        Toast.makeText(context, "已是最新版 v1.3", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "已是最新版 v1.4", Toast.LENGTH_SHORT).show()
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) { Text(if (checking) "检查中…" else "检查更新（当前 v1.3）") }
+        ) { Text(if (checking) "检查中…" else "检查更新（当前 v1.4）") }
     }
 }
 
@@ -563,5 +689,31 @@ fun GuideCard(title: String, body: String) {
             Spacer(Modifier.height(6.dp))
             Text(body, fontSize = 14.sp, lineHeight = 21.sp)
         }
+    }
+}
+
+
+class ExpiryWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val entries = LedgerStore(applicationContext).load()
+        val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.createNotificationChannel(
+            NotificationChannel("expiry", "保号到期提醒", NotificationManager.IMPORTANCE_HIGH)
+        )
+        entries.forEachIndexed { index, entry ->
+            val left = daysLeft(entry.expiry)
+            if (left != null && (left == 30L || left == 7L || left == 1L || left < 0)) {
+                val text = if (left < 0) "${entry.name} 已过期 ${-left} 天，号码可能被回收！"
+                else "${entry.name} 还剩 $left 天到期，记得续保号"
+                val notification = NotificationCompat.Builder(applicationContext, "expiry")
+                    .setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle("eSIM管家保号提醒")
+                    .setContentText(text)
+                    .setAutoCancel(true)
+                    .build()
+                try { nm.notify(1000 + index, notification) } catch (e: SecurityException) { }
+            }
+        }
+        return Result.success()
     }
 }
