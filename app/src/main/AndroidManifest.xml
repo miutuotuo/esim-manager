@@ -8,6 +8,8 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <queries>
+        <package android:name="im.angry.openeuicc" />
+        <package android:name="ee.nekoko.nlpa" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="lpa" />

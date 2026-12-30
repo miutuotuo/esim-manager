@@ -200,7 +200,7 @@ fun MainScreen() {
     var updateInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         checkUpdate { tag, url ->
-            if (tag != null && isNewer(tag, "1.4")) updateInfo = tag to url
+            if (tag != null && isNewer(tag, "1.5")) updateInfo = tag to url
         }
     }
     updateInfo?.let { (tag, url) ->
@@ -473,9 +473,14 @@ fun WritePage() {
             modifier = Modifier.fillMaxWidth().height(50.dp)
         ) { Text("从相册选二维码图片") }
         val easyInstalled = remember {
-            context.packageManager.queryIntentActivities(
+            val byPackage = listOf("im.angry.openeuicc", "ee.nekoko.nlpa").any { pkg ->
+                try { context.packageManager.getPackageInfo(pkg, 0); true }
+                catch (e: Exception) { false }
+            }
+            val byIntent = context.packageManager.queryIntentActivities(
                 Intent(Intent.ACTION_VIEW, Uri.parse("lpa:1\$example.com\$id")), 0
             ).isNotEmpty()
+            byPackage || byIntent
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -629,16 +634,16 @@ fun GuidePage() {
                     checking = false
                     if (tag == null) {
                         Toast.makeText(context, "检查失败，网络不通？", Toast.LENGTH_SHORT).show()
-                    } else if (isNewer(tag, "1.4")) {
+                    } else if (isNewer(tag, "1.5")) {
                         Toast.makeText(context, "有新版本 $tag，正在打开下载页", Toast.LENGTH_SHORT).show()
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     } else {
-                        Toast.makeText(context, "已是最新版 v1.4", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "已是最新版 v1.5", Toast.LENGTH_SHORT).show()
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) { Text(if (checking) "检查中…" else "检查更新（当前 v1.4）") }
+        ) { Text(if (checking) "检查中…" else "检查更新（当前 v1.5）") }
     }
 }
 
