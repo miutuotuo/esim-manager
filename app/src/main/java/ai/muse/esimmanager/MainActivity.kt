@@ -51,6 +51,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -173,6 +174,9 @@ class MainActivity : ComponentActivity() {
         ) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
         }
+        if (getSharedPreferences("remote", MODE_PRIVATE).getBoolean("enabled", false)) {
+            RemoteServer.start(this)
+        }
         setContent { App() }
     }
 }
@@ -200,7 +204,7 @@ fun MainScreen() {
     var updateInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         checkUpdate { tag, url ->
-            if (tag != null && isNewer(tag, "1.6")) updateInfo = tag to url
+            if (tag != null && isNewer(tag, "1.7")) updateInfo = tag to url
         }
     }
     updateInfo?.let { (tag, url) ->
@@ -626,6 +630,38 @@ fun GuidePage() {
                 modifier = Modifier.weight(1f).height(50.dp)
             ) { Text("从剪贴板导入") }
         }
+        GuideCard(
+            "远程接口（缪驼驼直连）",
+            "打开后缪驼驼能经 Tailscale 直连操作：查台账、加号码、推激活码写卡、发通知。令牌别发给别人。"
+        )
+        var remoteOn by remember {
+            mutableStateOf(context.getSharedPreferences("remote", Context.MODE_PRIVATE).getBoolean("enabled", false))
+        }
+        var remoteToken by remember { mutableStateOf(RemoteServer.token(context)) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("远程接口", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Switch(checked = remoteOn, onCheckedChange = { on ->
+                remoteOn = on
+                context.getSharedPreferences("remote", Context.MODE_PRIVATE).edit().putBoolean("enabled", on).apply()
+                if (on) RemoteServer.start(context) else RemoteServer.stop()
+            })
+        }
+        if (remoteOn) {
+            val addrs = remember { RemoteServer.addresses() }
+            Text(
+                "地址：" + addrs.joinToString("  ") { "$it:${RemoteServer.PORT}" }.ifBlank { "没拿到 IP，检查 Tailscale" },
+                fontSize = 13.sp
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("令牌：$remoteToken", fontSize = 13.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("token", remoteToken))
+                    Toast.makeText(context, "令牌已复制", Toast.LENGTH_SHORT).show()
+                }) { Text("复制") }
+                TextButton(onClick = { remoteToken = RemoteServer.regenerateToken(context) }) { Text("换一个") }
+            }
+        }
         var checking by remember { mutableStateOf(false) }
         OutlinedButton(
             onClick = {
@@ -634,16 +670,16 @@ fun GuidePage() {
                     checking = false
                     if (tag == null) {
                         Toast.makeText(context, "检查失败，网络不通？", Toast.LENGTH_SHORT).show()
-                    } else if (isNewer(tag, "1.6")) {
+                    } else if (isNewer(tag, "1.7")) {
                         Toast.makeText(context, "有新版本 $tag，正在打开下载页", Toast.LENGTH_SHORT).show()
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     } else {
-                        Toast.makeText(context, "已是最新版 v1.6", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "已是最新版 v1.7", Toast.LENGTH_SHORT).show()
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) { Text(if (checking) "检查中…" else "检查更新（当前 v1.6）") }
+        ) { Text(if (checking) "检查中…" else "检查更新（当前 v1.7）") }
     }
 }
 
@@ -720,5 +756,186 @@ class ExpiryWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             }
         }
         return Result.success()
+    }
+}
+
+// ---------- 远程接口：本地 HTTP 服务，缪驼驼经 Tailscale 直连操作 ----------
+object RemoteServer {
+    @Volatile var running = false
+    private var socket: java.net.ServerSocket? = null
+    const val PORT = 18765
+
+    fun token(context: Context): String {
+        val prefs = context.getSharedPreferences("remote", Context.MODE_PRIVATE)
+        var t = prefs.getString("token", null)
+        if (t == null) {
+            t = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+            prefs.edit().putString("token", t).apply()
+        }
+        return t
+    }
+
+    fun regenerateToken(context: Context): String {
+        val t = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+        context.getSharedPreferences("remote", Context.MODE_PRIVATE).edit().putString("token", t).apply()
+        return t
+    }
+
+    fun addresses(): List<String> {
+        val list = mutableListOf<String>()
+        try {
+            val interfaces = java.net.NetworkInterface.getNetworkInterfaces()
+            while (interfaces.hasMoreElements()) {
+                val ni = interfaces.nextElement()
+                if (!ni.isUp || ni.isLoopback) continue
+                val addrs = ni.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val addr = addrs.nextElement()
+                    if (addr is java.net.Inet4Address) list.add(addr.hostAddress ?: "")
+                }
+            }
+        } catch (e: Exception) { }
+        return list.filter { it.isNotBlank() }
+    }
+
+    fun start(context: Context) {
+        if (running) return
+        running = true
+        val appContext = context.applicationContext
+        Thread {
+            try {
+                socket = java.net.ServerSocket(PORT)
+                while (running) {
+                    val client = socket?.accept() ?: break
+                    Thread { handle(appContext, client) }.start()
+                }
+            } catch (e: Exception) {
+                running = false
+            }
+        }.start()
+    }
+
+    fun stop() {
+        running = false
+        try { socket?.close() } catch (e: Exception) { }
+        socket = null
+    }
+
+    private fun handle(context: Context, client: java.net.Socket) {
+        try {
+            val reader = client.getInputStream().bufferedReader()
+            val requestLine = reader.readLine() ?: return
+            val parts = requestLine.split(" ")
+            val method = parts.getOrElse(0) { "" }
+            val path = parts.getOrElse(1) { "/" }
+            var contentLength = 0
+            var auth = ""
+            while (true) {
+                val line = reader.readLine() ?: break
+                if (line.isEmpty()) break
+                val lower = line.lowercase()
+                if (lower.startsWith("content-length:")) {
+                    contentLength = lower.substringAfter(":").trim().toIntOrNull() ?: 0
+                }
+                if (lower.startsWith("authorization:")) {
+                    auth = line.substringAfter(":").trim().removePrefix("Bearer ").trim()
+                }
+            }
+            var body = ""
+            if (contentLength > 0) {
+                val buf = CharArray(contentLength)
+                var read = 0
+                while (read < contentLength) {
+                    val n = reader.read(buf, read, contentLength - read)
+                    if (n < 0) break
+                    read += n
+                }
+                body = String(buf, 0, read)
+            }
+            val (code, json) = route(context, method, path, body, auth)
+            val bytes = json.toByteArray(Charsets.UTF_8)
+            val out = client.getOutputStream()
+            out.write("HTTP/1.1 $code OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
+            out.write(bytes)
+            out.flush()
+        } catch (e: Exception) {
+        } finally {
+            try { client.close() } catch (e: Exception) { }
+        }
+    }
+
+    private fun route(context: Context, method: String, path: String, body: String, auth: String): Pair<Int, String> {
+        if (path == "/ping") return 200 to JSONObject().put("ok", true).put("app", "esim-manager").toString()
+        if (auth != token(context)) return 401 to JSONObject().put("ok", false).put("error", "bad token").toString()
+        val store = LedgerStore(context)
+        return try {
+            when {
+                method == "GET" && path == "/status" -> {
+                    val entries = store.load()
+                    200 to JSONObject().put("ok", true)
+                        .put("version", "1.7")
+                        .put("entries", entries.size)
+                        .put("easyeuicc", listOf("im.angry.easyeuicc", "ee.nekoko.nlpa").any { pkg ->
+                            try { context.packageManager.getPackageInfo(pkg, 0); true } catch (e: Exception) { false }
+                        }).toString()
+                }
+                method == "GET" && path == "/ledger" -> {
+                    val arr = JSONArray()
+                    store.load().forEach { e ->
+                        arr.put(JSONObject().put("id", e.id).put("name", e.name).put("number", e.number)
+                            .put("carrier", e.carrier).put("expiry", e.expiry).put("note", e.note)
+                            .put("daysLeft", daysLeft(e.expiry) ?: JSONObject.NULL))
+                    }
+                    200 to JSONObject().put("ok", true).put("entries", arr).toString()
+                }
+                method == "POST" && path == "/ledger" -> {
+                    val o = JSONObject(body)
+                    val entries = store.load()
+                    val entry = SimEntry(
+                        name = o.optString("name"), number = o.optString("number"),
+                        carrier = o.optString("carrier"), expiry = o.optString("expiry"),
+                        note = o.optString("note")
+                    )
+                    entries.add(entry)
+                    store.save(entries)
+                    notify(context, "缪驼驼远程加了号码", "${entry.name} ${entry.number}")
+                    200 to JSONObject().put("ok", true).put("id", entry.id).toString()
+                }
+                method == "POST" && path == "/write" -> {
+                    val lpa = JSONObject(body).optString("lpa").trim()
+                    if (!lpa.startsWith("LPA:1$")) {
+                        400 to JSONObject().put("ok", false).put("error", "bad lpa").toString()
+                    } else {
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(lpa))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            context.startActivity(intent)
+                        }
+                        notify(context, "缪驼驼远程推了激活码", "已跳 EasyEUICC 写卡")
+                        200 to JSONObject().put("ok", true).toString()
+                    }
+                }
+                method == "POST" && path == "/notify" -> {
+                    val o = JSONObject(body)
+                    notify(context, o.optString("title", "eSIM管家"), o.optString("text"))
+                    200 to JSONObject().put("ok", true).toString()
+                }
+                else -> 404 to JSONObject().put("ok", false).put("error", "not found").toString()
+            }
+        } catch (e: Exception) {
+            500 to JSONObject().put("ok", false).put("error", e.message ?: "error").toString()
+        }
+    }
+
+    private fun notify(context: Context, title: String, text: String) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.createNotificationChannel(
+            NotificationChannel("remote", "远程操作", NotificationManager.IMPORTANCE_HIGH)
+        )
+        val notification = NotificationCompat.Builder(context, "remote")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title).setContentText(text).setAutoCancel(true).build()
+        try { nm.notify((System.currentTimeMillis() % 100000).toInt(), notification) }
+        catch (e: SecurityException) { }
     }
 }
