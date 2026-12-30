@@ -95,6 +95,7 @@ import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiSwitch
+import ui.feice.mochi.basic.MochiTextField
 import ui.feice.mochi.basic.MochiTabItem
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.navigation.MochiTabScaffold
@@ -198,7 +199,7 @@ class MainActivity : ComponentActivity() {
 fun App() {
     val dark = isSystemInDarkTheme()
     val scheme = if (dark) {
-        darkColorScheme(primary = Color(0xFFFFAB91), background = Color(0xFF1B1410), surface = Color(0xFF2A1F18))
+        darkColorScheme(primary = Color(0xFFE65100), onPrimary = Color.White, background = Color(0xFF17110D), surface = Color(0xFF2A1F18), onBackground = Color(0xFFF5EDE4), onSurface = Color(0xFFF5EDE4))
     } else {
         lightColorScheme(primary = Orange, background = Cream, surface = Color.White, onBackground = Brown, onSurface = Brown)
     }
@@ -220,7 +221,7 @@ fun MainScreen() {
     var updateInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         checkUpdate { tag, url ->
-            if (tag != null && isNewer(tag, "2.3")) updateInfo = tag to url
+            if (tag != null && isNewer(tag, "2.4")) updateInfo = tag to url
         }
     }
     updateInfo?.let { (tag, url) ->
@@ -374,11 +375,11 @@ fun EntryDialog(initial: SimEntry, onDismiss: () -> Unit, onSave: (SimEntry) -> 
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OutlinedTextField(name, { name = it }, label = { Text("名称") }, singleLine = true)
-                OutlinedTextField(number, { number = it }, label = { Text("号码") }, singleLine = true)
-                OutlinedTextField(carrier, { carrier = it }, label = { Text("运营商") }, singleLine = true)
-                OutlinedTextField(expiry, { expiry = it }, label = { Text("保号到期日 2027-12-30") }, singleLine = true)
-                OutlinedTextField(note, { note = it }, label = { Text("备注") })
+                MochiTextField(value = name, onValueChange = { name = it }, placeholder = "名称")
+                MochiTextField(value = number, onValueChange = { number = it }, placeholder = "号码")
+                MochiTextField(value = carrier, onValueChange = { carrier = it }, placeholder = "运营商")
+                MochiTextField(value = expiry, onValueChange = { expiry = it }, placeholder = "保号到期日 2027-12-30")
+                MochiTextField(value = note, onValueChange = { note = it }, placeholder = "备注")
             }
         },
         confirmButton = {
@@ -409,13 +410,11 @@ fun WritePage() {
             "扫运营商给的 eSIM 二维码，或粘贴 LPA 激活码。写卡那一下交给官方 EasyEUICC——小白卡的 ARA-M 白名单只认它的签名。",
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
         )
-        OutlinedTextField(
+        MochiTextField(
             value = code,
             onValueChange = { code = it },
-            label = { Text("LPA 激活码") },
-            placeholder = { Text("LPA:1\$rsp.example.com\$matching-id") },
-            modifier = Modifier.fillMaxWidth(),
-            minLines = 2
+            placeholder = "LPA 激活码 LPA:1\$rsp.example.com\$matching-id",
+            modifier = Modifier.fillMaxWidth()
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MochiButton(style = MochiButtonStyle.Glass, onClick = {
@@ -674,16 +673,16 @@ fun SettingsPage() {
                     checking = false
                     if (tag == null) {
                         Toast.makeText(context, "检查失败，网络不通？", Toast.LENGTH_SHORT).show()
-                    } else if (isNewer(tag, "2.3")) {
+                    } else if (isNewer(tag, "2.4")) {
                         Toast.makeText(context, "有新版本 $tag，正在打开下载页", Toast.LENGTH_SHORT).show()
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     } else {
-                        Toast.makeText(context, "已是最新版 v2.3", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "已是最新版 v2.4", Toast.LENGTH_SHORT).show()
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) { Text(if (checking) "检查中…" else "检查更新（当前 v2.3）") }
+        ) { Text(if (checking) "检查中…" else "检查更新（当前 v2.4）") }
     }
 }
 
@@ -877,7 +876,7 @@ object RemoteServer {
                 method == "GET" && path == "/status" -> {
                     val entries = store.load()
                     200 to JSONObject().put("ok", true)
-                        .put("version", "2.3")
+                        .put("version", "2.4")
                         .put("entries", entries.size)
                         .put("easyeuicc", listOf("im.angry.easyeuicc", "ee.nekoko.nlpa").any { pkg ->
                             try { context.packageManager.getPackageInfo(pkg, 0); true } catch (e: Exception) { false }
@@ -993,7 +992,7 @@ object RelayPoller {
         val store = LedgerStore(context)
         return try {
             when (action) {
-                "status" -> JSONObject().put("ok", true).put("version", "2.3")
+                "status" -> JSONObject().put("ok", true).put("version", "2.4")
                     .put("entries", store.load().size)
                 "ledger" -> {
                     val arr = JSONArray()
