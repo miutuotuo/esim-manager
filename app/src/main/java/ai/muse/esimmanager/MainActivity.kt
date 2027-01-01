@@ -224,7 +224,7 @@ fun MainScreen() {
     var updateInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         checkUpdate { tag, url ->
-            if (tag != null && isNewer(tag, "3.0")) updateInfo = tag to url
+            if (tag != null && isNewer(tag, "3.1")) updateInfo = tag to url
         }
     }
     updateInfo?.let { (tag, url) ->
@@ -276,8 +276,20 @@ fun LedgerPage() {
     val context = LocalContext.current
     val store = remember { LedgerStore(context) }
     val entries = remember { mutableStateListOf<SimEntry>().apply { addAll(store.load()) } }
+    fun refresh() { val fresh = store.load(); entries.clear(); entries.addAll(fresh) }
+    val lifecycle = (context as? androidx.activity.ComponentActivity)?.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) refresh()
+        }
+        lifecycle?.addObserver(obs)
+        onDispose { lifecycle?.removeObserver(obs) }
+    }
     var editing by remember { mutableStateOf<SimEntry?>(null) }
     var showDialog by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(showDialog) {
+        while (!showDialog) { kotlinx.coroutines.delay(3000); refresh() }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -316,7 +328,8 @@ fun LedgerPage() {
                                 Icon(Icons.Filled.Edit, contentDescription = "编辑")
                             }
                             IconButton(onClick = {
-                                entries.remove(entry); store.save(entries)
+                                val fresh = store.load(); fresh.removeAll { it.id == entry.id }
+                                store.save(fresh); refresh()
                             }) {
                                 Icon(Icons.Filled.Delete, contentDescription = "删除")
                             }
@@ -353,9 +366,10 @@ fun LedgerPage() {
             initial = editing ?: SimEntry(),
             onDismiss = { showDialog = false },
             onSave = { saved ->
-                val idx = entries.indexOfFirst { it.id == saved.id }
-                if (idx >= 0) entries[idx] = saved else entries.add(saved)
-                store.save(entries)
+                val fresh = store.load()
+                val idx = fresh.indexOfFirst { it.id == saved.id }
+                if (idx >= 0) fresh[idx] = saved else fresh.add(saved)
+                store.save(fresh); refresh()
                 showDialog = false
             }
         )
@@ -676,16 +690,16 @@ fun SettingsPage() {
                     checking = false
                     if (tag == null) {
                         Toast.makeText(context, "检查失败，网络不通？", Toast.LENGTH_SHORT).show()
-                    } else if (isNewer(tag, "3.0")) {
+                    } else if (isNewer(tag, "3.1")) {
                         Toast.makeText(context, "有新版本 $tag，正在打开下载页", Toast.LENGTH_SHORT).show()
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     } else {
-                        Toast.makeText(context, "已是最新版 v3.0", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "已是最新版 v3.1", Toast.LENGTH_SHORT).show()
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) { Text(if (checking) "检查中…" else "检查更新（当前 v3.0）") }
+        ) { Text(if (checking) "检查中…" else "检查更新（当前 v3.1）") }
     }
 }
 
@@ -870,7 +884,7 @@ object RemoteServer {
                 method == "GET" && path == "/status" -> {
                     val entries = store.load()
                     200 to JSONObject().put("ok", true)
-                        .put("version", "3.0")
+                        .put("version", "3.1")
                         .put("entries", entries.size)
                         .put("easyeuicc", listOf("im.angry.easyeuicc", "ee.nekoko.nlpa").any { pkg ->
                             try { context.packageManager.getPackageInfo(pkg, 0); true } catch (e: Exception) { false }
@@ -986,7 +1000,7 @@ object RelayPoller {
         val store = LedgerStore(context)
         return try {
             when (action) {
-                "status" -> JSONObject().put("ok", true).put("version", "3.0")
+                "status" -> JSONObject().put("ok", true).put("version", "3.1")
                     .put("entries", store.load().size)
                 "ledger" -> {
                     val arr = JSONArray()
